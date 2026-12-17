@@ -11,6 +11,8 @@ export const formatAmount = (value: number) => value.toLocaleString('en-US', pri
 
 export const formatTime = (iso: string) => new Date(iso).toLocaleTimeString();
 
+export const formatDateTime = (iso: string) => new Date(iso).toLocaleString();
+
 export const formatDate = (iso: string) => new Date(iso).toLocaleDateString();
 
 export const formatPct = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(2)}%`;

@@ -5,6 +5,12 @@ import type { AggregatedPrice } from '../types';
 const POLL_INTERVAL_MS = 15_000;
 const MANUAL_REFRESH_COOLDOWN_MS = 60_000;
 
+const newestUpdate = (prices: AggregatedPrice[]) =>
+  prices.reduce<string | null>(
+    (newest, { updatedAt }) => (newest === null || Date.parse(updatedAt) > Date.parse(newest) ? updatedAt : newest),
+    null,
+  );
+
 export function usePrices() {
   const [prices, setPrices] = useState<AggregatedPrice[]>([]);
   const [loadedAt, setLoadedAt] = useState<string | null>(null);
@@ -43,6 +49,7 @@ export function usePrices() {
     return () => clearInterval(tick);
   }, []);
 
+  const pricesAt = newestUpdate(prices);
   const canManuallyRefresh = now >= nextManualRefreshAt && !refreshing;
   const manualRefreshCooldownSeconds = now >= nextManualRefreshAt ? 0 : Math.ceil((nextManualRefreshAt - now) / 1000);
 
@@ -70,6 +77,7 @@ export function usePrices() {
   return {
     prices,
     loadedAt,
+    pricesAt,
     loading,
     error,
     refresh,

@@ -11,6 +11,7 @@ function Dashboard() {
   const {
     prices,
     loadedAt,
+    pricesAt,
     loading,
     error,
     refresh,
@@ -48,7 +49,7 @@ function Dashboard() {
           </button>
         </div>
         {refreshBlocked && <p className="status refresh-notice">{t.prices.refreshNotice}</p>}
-        <PriceTicker prices={prices} loadedAt={loadedAt} loading={loading} error={error} />
+        <PriceTicker prices={prices} pricesAt={pricesAt} loading={loading} error={error} />
       </section>
 
       <footer className="app-footer">
@@ -67,7 +68,7 @@ function Dashboard() {
         </span>
       </footer>
 
-      <StatusBar prices={prices} loadedAt={loadedAt} offline={error !== null} />
+      <StatusBar prices={prices} pricesAt={pricesAt} offline={error !== null} />
     </div>
   );
 }

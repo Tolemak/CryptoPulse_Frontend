@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useT } from '../i18n';
 import type { AggregatedPrice, Exchange } from '../types';
-import { formatAmount, formatDate, formatPct, formatPrice, formatTime } from '../utils/format';
+import { formatAmount, formatDate, formatDateTime, formatPct, formatPrice, formatTime } from '../utils/format';
 
 const COLLAPSED_COUNT = 10;
 
@@ -13,7 +13,7 @@ const EXCHANGES: { id: Exchange; name: string }[] = [
 
 interface Props {
   prices: AggregatedPrice[];
-  loadedAt: string | null;
+  pricesAt: string | null;
   loading: boolean;
   error: string | null;
 }
@@ -59,7 +59,7 @@ function PriceRow({ price }: { price: AggregatedPrice }) {
   );
 }
 
-export function PriceTicker({ prices, loadedAt, loading, error }: Props) {
+export function PriceTicker({ prices, pricesAt, loading, error }: Props) {
   const t = useT();
   const [expanded, setExpanded] = useState(false);
   const stale = error !== null && prices.length > 0;
@@ -83,7 +83,7 @@ export function PriceTicker({ prices, loadedAt, loading, error }: Props) {
     <>
       {stale && (
         <p className="status status-stale" role="status">
-          {loadedAt ? t.prices.stale.replace('{time}', formatTime(loadedAt)) : t.prices.staleUnknown}
+          {pricesAt ? t.prices.stale.replace('{time}', formatDateTime(pricesAt)) : t.prices.staleUnknown}
         </p>
       )}
       <div className={stale ? 'price-grid price-grid-stale' : 'price-grid'}>
