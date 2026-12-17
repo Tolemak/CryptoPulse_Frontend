@@ -6,10 +6,10 @@ const POLL_INTERVAL_MS = 15_000;
 const MANUAL_REFRESH_COOLDOWN_MS = 60_000;
 
 const newestUpdate = (prices: AggregatedPrice[]) =>
-  prices.reduce<string | null>(
-    (newest, { updatedAt }) => (newest === null || Date.parse(updatedAt) > Date.parse(newest) ? updatedAt : newest),
-    null,
-  );
+  prices.reduce<string | null>((newest, { updatedAt }) => {
+    const time = Date.parse(updatedAt);
+    return !Number.isNaN(time) && (newest === null || time > Date.parse(newest)) ? updatedAt : newest;
+  }, null);
 
 export function usePrices() {
   const [prices, setPrices] = useState<AggregatedPrice[]>([]);

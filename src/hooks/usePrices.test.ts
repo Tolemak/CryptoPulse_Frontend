@@ -58,7 +58,7 @@ describe('usePrices', () => {
 
   it('reports when the backend last fetched a price, not when the page asked', async () => {
     const updatedAt = '2026-01-01T01:00:00+00:00';
-    vi.spyOn(client, 'getPrices').mockResolvedValue([sample[0], { ...sample[0], pair: 'ETH_USD', updatedAt }, sample[0]]);
+    vi.spyOn(client, 'getPrices').mockResolvedValue([{ ...sample[0], pair: 'SOL_USD', updatedAt: 'broken' }, sample[0], { ...sample[0], pair: 'ETH_USD', updatedAt }, sample[0]]);
 
     const { result } = renderHook(() => usePrices());
 
