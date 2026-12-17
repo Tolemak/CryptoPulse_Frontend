@@ -1,16 +1,16 @@
 import { useT } from '../i18n';
 import type { AggregatedPrice } from '../types';
-import { formatTime } from '../utils/format';
+import { formatDateTime } from '../utils/format';
 
 const EXCHANGE_COUNT = 3;
 
 interface Props {
   prices: AggregatedPrice[];
-  loadedAt: string | null;
+  pricesAt: string | null;
   offline: boolean;
 }
 
-export function StatusBar({ prices, loadedAt, offline }: Props) {
+export function StatusBar({ prices, pricesAt, offline }: Props) {
   const t = useT();
   const exchanges = new Set(prices.flatMap((price) => price.breakdown.map((quote) => quote.exchange))).size;
 
@@ -26,7 +26,7 @@ export function StatusBar({ prices, loadedAt, offline }: Props) {
           {exchanges}/{EXCHANGE_COUNT}
         </tolemak-field>
       )}
-      {loadedAt && <tolemak-field label={t.bar.refreshed}>{formatTime(loadedAt)}</tolemak-field>}
+      {pricesAt && <tolemak-field label={t.bar.refreshed}>{formatDateTime(pricesAt)}</tolemak-field>}
       {prices.length > 0 && <tolemak-field label={t.bar.pairs}>{prices.length}</tolemak-field>}
     </tolemak-bar>
   );
