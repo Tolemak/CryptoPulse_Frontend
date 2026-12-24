@@ -6,6 +6,11 @@
 
 Ticker cen do [CryptoPulse_BackendDemo](https://github.com/Tolemak/CryptoPulse_BackendDemo): zagregowane ceny z przyciskiem ręcznego odświeżania. Serwer pyta giełdy raz na godzinę, a strona pyta API co 15 s, więc ceny mogą mieć około godziny. React + TypeScript + Vite, PL/EN. [crypto-pulse.tolemak.pl](https://crypto-pulse.tolemak.pl/)
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/board-dark-pl.webp">
+  <img alt="Tablica cen z medianą, notowaniami z Binance, Coinbase i Kraken, rozrzutem i odległością od szczytu, na przykładowych danych" src="docs/board-light-pl.webp" width="1000">
+</picture>
+
 ```bash
 npm install
 npm run dev

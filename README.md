@@ -6,6 +6,11 @@
 
 Price ticker for [CryptoPulse_BackendDemo](https://github.com/Tolemak/CryptoPulse_BackendDemo): aggregated prices with a manual refresh button. The server asks the exchanges once an hour and the page asks the API every 15 s, so prices can be about an hour old. React + TypeScript + Vite, PL/EN. [crypto-pulse.tolemak.pl](https://crypto-pulse.tolemak.pl/)
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/board-dark-en.webp">
+  <img alt="Price board with the median, Binance, Coinbase and Kraken quotes, spread and distance from the all-time high, on sample data" src="docs/board-light-en.webp" width="1000">
+</picture>
+
 ```bash
 npm install
 npm run dev
