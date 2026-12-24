@@ -1,8 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import indexHtml from '../index.html?raw';
 import * as client from './api/client';
 import type { AggregatedPrice } from './types';
+
+const livePromise = /\blive\b|na żywo|15[\s-]?(s\b|sec|sek)/i;
 
 const sample: AggregatedPrice[] = [
   {
@@ -45,6 +48,29 @@ describe('App', () => {
       'https://github.com/Tolemak/CryptoPulse_Frontend',
       'https://github.com/Tolemak/CryptoPulse_BackendDemo',
     ]);
+  });
+
+  it.each([
+    ['en', 'fetched every hour'],
+    ['pl', 'pobierane co godzinę'],
+  ])('promises hourly prices, not live ones, in %s', async (lang, hourly) => {
+    localStorage.setItem('lang', lang);
+    render(<App />);
+    await waitFor(() => expect(document.querySelectorAll('.price-card')).toHaveLength(1));
+
+    const header = document.querySelector('.app-header')?.textContent;
+    expect(header).toContain(hourly);
+    expect(header).not.toMatch(livePromise);
+  });
+
+  it('keeps live promises out of the page metadata', () => {
+    const page = new DOMParser().parseFromString(indexHtml, 'text/html');
+    const descriptions = ['meta[name="description"]', 'meta[property="og:description"]'].map(
+      (selector) => page.querySelector(selector)?.getAttribute('content'),
+    );
+
+    for (const description of descriptions) expect(description).toContain('once an hour');
+    expect(page.head.innerHTML).not.toMatch(livePromise);
   });
 
   it('switches language from the status bar and remembers the choice', async () => {
