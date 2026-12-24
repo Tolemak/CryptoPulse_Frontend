@@ -6,7 +6,7 @@ const translations = {
   pl: {
     app: {
       title: 'CryptoPulse',
-      subtitle: 'Ceny na żywo z kilku giełd, z alertami webhookowymi.',
+      subtitle: 'Ceny z kilku giełd, pobierane co godzinę, z alertami webhookowymi.',
     },
     footer: {
       portfolio: 'Kamil Gałkowski · portfolio',
@@ -55,7 +55,7 @@ const translations = {
   en: {
     app: {
       title: 'CryptoPulse',
-      subtitle: 'Live multi-exchange price aggregation, with webhook alerts.',
+      subtitle: 'Prices from several exchanges, fetched every hour, with webhook alerts.',
     },
     footer: {
       portfolio: 'Kamil Gałkowski · portfolio',
