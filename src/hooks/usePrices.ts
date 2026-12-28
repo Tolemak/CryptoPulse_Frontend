@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, getPrices, refreshPrices } from '../api/client';
 import type { AggregatedPrice } from '../types';
 
@@ -17,10 +17,20 @@ export function usePrices() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const accept = useCallback((data: AggregatedPrice[]) => {
+  const mounted = useRef(false);
+  const lastStarted = useRef(0);
+  const lastSucceeded = useRef(0);
+
+  const accept = useCallback((id: number, data: AggregatedPrice[]) => {
+    if (id < lastSucceeded.current) return;
+    lastSucceeded.current = id;
     setPrices(data);
     setLoadedAt(new Date().toISOString());
     setError(null);
+  }, []);
+  const fail = useCallback((id: number, e: unknown, fallback: string) => {
+    if (id < lastSucceeded.current) return;
+    setError(e instanceof Error ? e.message : fallback);
   }, []);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshBlocked, setRefreshBlocked] = useState(false);
@@ -28,14 +38,23 @@ export function usePrices() {
   const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(async () => {
+    const id = ++lastStarted.current;
     try {
-      accept(await getPrices());
+      const data = await getPrices();
+      if (mounted.current) accept(id, data);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load prices.');
+      if (mounted.current) fail(id, e, 'Failed to load prices.');
     } finally {
-      setLoading(false);
+      if (mounted.current) setLoading(false);
     }
-  }, [accept]);
+  }, [accept, fail]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect
@@ -50,29 +69,34 @@ export function usePrices() {
   }, []);
 
   const pricesAt = newestUpdate(prices);
-  const canManuallyRefresh = now >= nextManualRefreshAt && !refreshing;
-  const manualRefreshCooldownSeconds = now >= nextManualRefreshAt ? 0 : Math.ceil((nextManualRefreshAt - now) / 1000);
+  const cooledDown = now >= nextManualRefreshAt;
+  const canManuallyRefresh = cooledDown && !refreshing;
+  const manualRefreshCooldownSeconds = cooledDown ? 0 : Math.ceil((nextManualRefreshAt - now) / 1000);
 
   const refresh = useCallback(async () => {
-    if (Date.now() < nextManualRefreshAt || refreshing) return;
+    if (!mounted.current || Date.now() < nextManualRefreshAt || refreshing) return;
 
+    const id = ++lastStarted.current;
     setRefreshing(true);
     setRefreshBlocked(false);
     try {
-      accept(await refreshPrices());
+      const data = await refreshPrices();
+      if (!mounted.current) return;
+      accept(id, data);
       setNextManualRefreshAt(Date.now() + MANUAL_REFRESH_COOLDOWN_MS);
     } catch (e) {
+      if (!mounted.current) return;
       if (e instanceof ApiError && e.status === 429) {
         const retryAfterMs = (e.retryAfterSeconds ?? MANUAL_REFRESH_COOLDOWN_MS / 1000) * 1000;
         setNextManualRefreshAt(Date.now() + retryAfterMs);
         setRefreshBlocked(true);
       } else {
-        setError(e instanceof Error ? e.message : 'Refresh failed.');
+        fail(id, e, 'Refresh failed.');
       }
     } finally {
-      setRefreshing(false);
+      if (mounted.current) setRefreshing(false);
     }
-  }, [accept, nextManualRefreshAt, refreshing]);
+  }, [accept, fail, nextManualRefreshAt, refreshing]);
 
   return {
     prices,
@@ -82,7 +106,7 @@ export function usePrices() {
     error,
     refresh,
     refreshing,
-    refreshBlocked,
+    refreshBlocked: refreshBlocked && !cooledDown,
     canManuallyRefresh,
     manualRefreshCooldownSeconds,
   };
