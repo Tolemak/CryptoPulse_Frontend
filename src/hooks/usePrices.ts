@@ -27,6 +27,7 @@ export function usePrices() {
     setPrices(data);
     setLoadedAt(new Date().toISOString());
     setError(null);
+    setLoading(false);
   }, []);
   const fail = useCallback((id: number, e: unknown, fallback: string) => {
     if (id < lastSucceeded.current) return;

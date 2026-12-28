@@ -246,7 +246,7 @@ describe('usePrices', () => {
 
       await act(async () => manual.resolve(fresher));
       const loadedAt = result.current.loadedAt;
-      expect(result.current.loading).toBe(true);
+      expect(result.current.loading).toBe(false);
       await act(() => vi.advanceTimersByTimeAsync(1_000));
       await act(async () => load.resolve(sample));
 
@@ -263,6 +263,20 @@ describe('usePrices', () => {
 
       expect(result.current.error).toBeNull();
       expect(result.current.prices).toEqual(fresher);
+      expect(result.current.loading).toBe(false);
+    });
+
+    it('keeps the second load of StrictMode when the first one answers late', async () => {
+      const first = deferred<AggregatedPrice[]>();
+      const second = deferred<AggregatedPrice[]>();
+      vi.spyOn(client, 'getPrices').mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+      const { result } = renderHook(() => usePrices(), { reactStrictMode: true });
+
+      await act(async () => second.resolve(fresher));
+      await act(async () => first.reject(new Error('network down')));
+
+      expect(result.current.prices).toEqual(fresher);
+      expect(result.current.error).toBeNull();
       expect(result.current.loading).toBe(false);
     });
 
