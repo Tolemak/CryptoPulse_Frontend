@@ -5,6 +5,33 @@ import { ApiError } from '../api/client';
 import * as client from '../api/client';
 import type { AggregatedPrice } from '../types';
 
+const setterCalls = vi.hoisted(() => vi.fn());
+
+vi.mock('react', async (importOriginal) => {
+  const react = await importOriginal<typeof import('react')>();
+  return {
+    ...react,
+    useState: <T>(initial: T | (() => T)) => {
+      const [value, setValue] = react.useState(initial);
+      const setAndRecord = react.useCallback((next: T) => {
+        setterCalls();
+        setValue(next);
+      }, []);
+      return [value, setAndRecord];
+    },
+  };
+});
+
+const deferred = <T>() => {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<T>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  return { promise, resolve, reject };
+};
+
 const sample: AggregatedPrice[] = [
   {
     pair: 'BTC_USD',
@@ -171,5 +198,172 @@ describe('usePrices', () => {
 
     expect(result.current.error).toBe('refresh exploded');
     expect(result.current.refreshBlocked).toBe(false);
+  });
+
+  it('unblocks by itself once the rate limit has passed', async () => {
+    vi.spyOn(client, 'getPrices').mockResolvedValue([]);
+    vi.spyOn(client, 'refreshPrices').mockRejectedValue(new ApiError('slow down', 429, 30));
+    const { result } = renderHook(() => usePrices());
+
+    await act(() => result.current.refresh());
+    await act(() => vi.advanceTimersByTimeAsync(28_000));
+    expect(result.current.refreshBlocked).toBe(true);
+    expect(result.current.canManuallyRefresh).toBe(false);
+
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    expect(result.current.refreshBlocked).toBe(false);
+    expect(result.current.canManuallyRefresh).toBe(true);
+    expect(result.current.manualRefreshCooldownSeconds).toBe(0);
+  });
+
+  describe('with responses out of order', () => {
+    const fresher = [{ ...sample[0], median: 250 }];
+
+    const startLoadThenRefresh = () => {
+      const load = deferred<AggregatedPrice[]>();
+      const manual = deferred<AggregatedPrice[]>();
+      vi.spyOn(client, 'getPrices').mockReturnValue(load.promise);
+      vi.spyOn(client, 'refreshPrices').mockReturnValue(manual.promise);
+      const hook = renderHook(() => usePrices());
+      act(() => {
+        void hook.result.current.refresh();
+      });
+      return { ...hook, load, manual };
+    };
+
+    const startTwoLoads = async () => {
+      const first = deferred<AggregatedPrice[]>();
+      const second = deferred<AggregatedPrice[]>();
+      const getPrices = vi.spyOn(client, 'getPrices').mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+      const hook = renderHook(() => usePrices());
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(getPrices).toHaveBeenCalledTimes(2);
+      return { ...hook, first, second };
+    };
+
+    it('keeps refreshed prices when an earlier load answers late', async () => {
+      const { result, load, manual } = startLoadThenRefresh();
+
+      await act(async () => manual.resolve(fresher));
+      const loadedAt = result.current.loadedAt;
+      expect(result.current.loading).toBe(false);
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      await act(async () => load.resolve(sample));
+
+      expect(result.current.prices).toEqual(fresher);
+      expect(result.current.loadedAt).toBe(loadedAt);
+      expect(result.current.loading).toBe(false);
+    });
+
+    it('ignores the late error of a load started before a successful refresh', async () => {
+      const { result, load, manual } = startLoadThenRefresh();
+
+      await act(async () => manual.resolve(fresher));
+      await act(async () => load.reject(new Error('network down')));
+
+      expect(result.current.error).toBeNull();
+      expect(result.current.prices).toEqual(fresher);
+      expect(result.current.loading).toBe(false);
+    });
+
+    it('keeps the second load of StrictMode when the first one answers late', async () => {
+      const first = deferred<AggregatedPrice[]>();
+      const second = deferred<AggregatedPrice[]>();
+      vi.spyOn(client, 'getPrices').mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+      const { result } = renderHook(() => usePrices(), { reactStrictMode: true });
+
+      await act(async () => second.resolve(fresher));
+      await act(async () => first.reject(new Error('network down')));
+
+      expect(result.current.prices).toEqual(fresher);
+      expect(result.current.error).toBeNull();
+      expect(result.current.loading).toBe(false);
+    });
+
+    it('accepts an earlier load that succeeds after a later refresh failed', async () => {
+      const { result, load, manual } = startLoadThenRefresh();
+
+      await act(async () => manual.reject(new Error('refresh exploded')));
+      expect(result.current.error).toBe('refresh exploded');
+      await act(async () => load.resolve(sample));
+
+      expect(result.current.prices).toEqual(sample);
+      expect(result.current.error).toBeNull();
+    });
+
+    it('keeps the newer of two overlapping loads', async () => {
+      const { result, first, second } = await startTwoLoads();
+
+      await act(async () => second.resolve(fresher));
+      await act(async () => first.resolve(sample));
+
+      expect(result.current.prices).toEqual(fresher);
+    });
+
+    it('ignores the late error of the older of two overlapping loads', async () => {
+      const { result, first, second } = await startTwoLoads();
+
+      await act(async () => second.resolve(fresher));
+      await act(async () => first.reject(new Error('network down')));
+
+      expect(result.current.error).toBeNull();
+      expect(result.current.prices).toEqual(fresher);
+    });
+
+    it('accepts the older of two overlapping loads when the newer one failed', async () => {
+      const { result, first, second } = await startTwoLoads();
+
+      await act(async () => second.reject(new Error('network down')));
+      await act(async () => first.resolve(sample));
+
+      expect(result.current.prices).toEqual(sample);
+      expect(result.current.error).toBeNull();
+    });
+
+    it.each([
+      ['answer', null],
+      ['fail', new Error('refresh exploded')],
+    ])('keeps the result of a later load when an earlier refresh ends after it (%s)', async (_outcome, failure) => {
+      const load = deferred<AggregatedPrice[]>();
+      const manual = deferred<AggregatedPrice[]>();
+      vi.spyOn(client, 'getPrices').mockResolvedValueOnce([]).mockReturnValueOnce(load.promise);
+      vi.spyOn(client, 'refreshPrices').mockReturnValue(manual.promise);
+      const { result } = renderHook(() => usePrices());
+      act(() => {
+        void result.current.refresh();
+      });
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+
+      await act(async () => load.resolve(fresher));
+      expect(result.current.refreshing).toBe(true);
+      await act(async () => (failure ? manual.reject(failure) : manual.resolve(sample)));
+
+      expect(result.current.prices).toEqual(fresher);
+      expect(result.current.error).toBeNull();
+      expect(result.current.refreshing).toBe(false);
+    });
+
+    it.each([
+      ['succeed', null],
+      ['fail', new Error('network down')],
+      ['are rate limited', new ApiError('slow down', 429, 30)],
+    ])('sets no state when requests %s after unmount', async (_outcome, failure) => {
+      const { result, unmount, load, manual } = startLoadThenRefresh();
+      unmount();
+      setterCalls.mockClear();
+
+      await act(async () => {
+        if (failure) {
+          load.reject(failure);
+          manual.reject(failure);
+        } else {
+          load.resolve(sample);
+          manual.resolve(fresher);
+        }
+      });
+      await act(() => result.current.refresh());
+
+      expect(setterCalls).not.toHaveBeenCalled();
+    });
   });
 });
