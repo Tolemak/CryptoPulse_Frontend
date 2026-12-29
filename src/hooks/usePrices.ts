@@ -20,10 +20,16 @@ export function usePrices() {
   const mounted = useRef(false);
   const lastStarted = useRef(0);
   const lastSucceeded = useRef(0);
+  const hasPrices = useRef(false);
 
   const accept = useCallback((id: number, data: AggregatedPrice[]) => {
     if (id < lastSucceeded.current) return;
+    if (data.length === 0 && hasPrices.current) {
+      setError('The API returned no prices.');
+      return;
+    }
     lastSucceeded.current = id;
+    hasPrices.current = data.length > 0;
     setPrices(data);
     setLoadedAt(new Date().toISOString());
     setError(null);
@@ -103,6 +109,7 @@ export function usePrices() {
     prices,
     loadedAt,
     pricesAt,
+    now,
     loading,
     error,
     refresh,

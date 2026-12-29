@@ -138,6 +138,17 @@
   text-align: left;
 }
 
+.price-age {
+  display: block;
+  width: fit-content;
+  padding: 0 6px;
+  border: 1px solid var(--warn);
+  border-radius: 3px;
+  font-size: 13px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
 .led {
   padding: 10px;
   color: var(--digit);

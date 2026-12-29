@@ -109,6 +109,55 @@ describe('usePrices', () => {
     expect(result.current.loadedAt).toBe(loadedAt);
   });
 
+  describe.each([
+    ['an empty list', () => Response.json([]), 'The API returned no prices.'],
+    ['503', () => Response.json({ error: 'No fresh prices' }, { status: 503 }), 'No fresh prices'],
+  ])('when the API answers %s after prices were shown', (_answer, answer, message) => {
+    const loadThenAnswer = async () => {
+      const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(sample)).mockImplementation(async () => answer());
+      const { result } = renderHook(() => usePrices());
+      await waitFor(() => expect(result.current.prices).toEqual(sample));
+      return { result, fetchMock, loadedAt: result.current.loadedAt };
+    };
+
+    it('keeps them and reports an error on a poll, then recovers', async () => {
+      const { result, fetchMock, loadedAt } = await loadThenAnswer();
+
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+
+      expect(result.current.prices).toEqual(sample);
+      expect(result.current.error).toBe(message);
+      expect(result.current.loadedAt).toBe(loadedAt);
+
+      const newer = [{ ...sample[0], median: 250 }];
+      fetchMock.mockImplementation(async () => Response.json(newer));
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+
+      expect(result.current.prices).toEqual(newer);
+      expect(result.current.error).toBeNull();
+    });
+
+    it('keeps them and reports an error on a manual refresh', async () => {
+      const { result } = await loadThenAnswer();
+
+      await act(() => result.current.refresh());
+
+      expect(result.current.prices).toEqual(sample);
+      expect(result.current.error).toBe(message);
+    });
+  });
+
+  it('treats an empty list on the first load as no data, not an error', async () => {
+    vi.spyOn(client, 'getPrices').mockResolvedValue([]);
+
+    const { result } = renderHook(() => usePrices());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+
+    expect(result.current.prices).toEqual([]);
+    expect(result.current.error).toBeNull();
+  });
+
   it('clears the error once a poll succeeds again', async () => {
     vi.spyOn(client, 'getPrices').mockRejectedValueOnce(new Error('network down')).mockResolvedValue(sample);
 

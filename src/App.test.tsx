@@ -12,7 +12,7 @@ const sample: AggregatedPrice[] = [
     pair: 'BTC_USD',
     median: 77362.5,
     breakdown: [{ exchange: 'binance', pair: 'BTC_USD', price: 77362.5, fetchedAt: '2026-01-01T00:00:00+00:00' }],
-    updatedAt: '2026-01-01T00:00:00+00:00',
+    updatedAt: new Date().toISOString(),
     athPrice: 126080,
     athDate: '2025-10-06T00:00:00+00:00',
     pctFromAth: -38.64,
@@ -37,6 +37,31 @@ describe('App', () => {
 
     await waitFor(() => expect(document.querySelectorAll('.price-card')).toHaveLength(1));
     expect(screen.getByRole('rowheader', { name: 'BTC' })).toBeDefined();
+  });
+
+  it.each([
+    ['en', 'BTC 2 h 10 min old'],
+    ['pl', 'BTC sprzed 2 h 10 min'],
+  ])('tells the age of an old price in the row header in %s', async (lang, name) => {
+    localStorage.setItem('lang', lang);
+    const updatedAt = new Date(Date.now() - 130 * 60_000).toISOString();
+    vi.spyOn(client, 'getPrices').mockResolvedValue([{ ...sample[0], updatedAt }]);
+    render(<App />);
+
+    expect(await screen.findByRole('rowheader', { name })).toBeDefined();
+  });
+
+  it('marks a price as old while the page stays open', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const updatedAt = new Date(Date.now() - 65 * 60_000 + 5_000).toISOString();
+    vi.spyOn(client, 'getPrices').mockResolvedValue([{ ...sample[0], updatedAt }]);
+    render(<App />);
+    await waitFor(() => expect(document.querySelectorAll('.price-card')).toHaveLength(1));
+    expect(document.querySelector('.price-age')).toBeNull();
+
+    await act(() => vi.advanceTimersByTimeAsync(7_000));
+
+    expect(document.querySelector('.price-age')?.textContent).toBe('1 h 5 min old');
   });
 
   it('links back to the portfolio and both repositories', () => {
