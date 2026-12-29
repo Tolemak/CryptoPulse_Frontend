@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { NO_PRICES_ERROR } from '../hooks/usePrices';
 import { useT } from '../i18n';
 import type { AggregatedPrice, Exchange } from '../types';
 import { formatAge, formatAmount, formatDate, formatDateTime, formatPct, formatPrice, formatTime } from '../utils/format';
@@ -23,6 +24,7 @@ interface Props {
 function PriceRow({ price, now }: { price: AggregatedPrice; now: number }) {
   const t = useT();
   const age = now - Date.parse(price.updatedAt);
+  const ageUnknown = Number.isNaN(age);
   const quotes = new Map(price.breakdown.map((quote) => [quote.exchange, quote.price]));
   const values = [...quotes.values()];
   const compared = values.length > 1;
@@ -36,13 +38,13 @@ function PriceRow({ price, now }: { price: AggregatedPrice; now: number }) {
       : t.prices.athUnavailable;
 
   return (
-    <tr className="price-card" title={t.prices.updated.replace('{time}', formatTime(price.updatedAt))}>
+    <tr className="price-card" title={ageUnknown ? undefined : t.prices.updated.replace('{time}', formatTime(price.updatedAt))}>
       <th scope="row" className="coin">
         {price.pair.split('_')[0]}
-        {age > OLD_PRICE_MS && (
+        {(ageUnknown || age > OLD_PRICE_MS) && (
           <>
             {' '}
-            <span className="price-age">{t.prices.age.replace('{age}', formatAge(age))}</span>
+            <span className="price-age">{ageUnknown ? t.prices.ageUnknown : t.prices.age.replace('{age}', formatAge(age))}</span>
           </>
         )}
       </th>
@@ -90,11 +92,14 @@ export function PriceTicker({ prices, now, pricesAt, loading, error }: Props) {
   const hiddenCount = prices.length - COLLAPSED_COUNT;
   const visiblePrices = expanded || hiddenCount <= 0 ? prices : prices.slice(0, COLLAPSED_COUNT);
 
+  let staleNotice = pricesAt ? t.prices.stale.replace('{time}', formatDateTime(pricesAt)) : t.prices.staleUnknown;
+  if (error === NO_PRICES_ERROR) staleNotice = t.prices.unavailable;
+
   return (
     <>
       {stale && (
         <p className="status status-stale" role="status">
-          {pricesAt ? t.prices.stale.replace('{time}', formatDateTime(pricesAt)) : t.prices.staleUnknown}
+          {staleNotice}
         </p>
       )}
       <div className={stale ? 'price-grid price-grid-stale' : 'price-grid'}>

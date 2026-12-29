@@ -329,15 +329,45 @@ describe('usePrices', () => {
       expect(result.current.loading).toBe(false);
     });
 
-    it('accepts an earlier load that succeeds after a later refresh failed', async () => {
+    it('ignores an earlier load that succeeds after a later refresh failed', async () => {
       const { result, load, manual } = startLoadThenRefresh();
 
       await act(async () => manual.reject(new Error('refresh exploded')));
+      await act(async () => load.resolve(sample));
+
+      expect(result.current.prices).toEqual([]);
       expect(result.current.error).toBe('refresh exploded');
+      expect(result.current.loading).toBe(false);
+    });
+
+    it('accepts an earlier load after a later refresh was rate limited', async () => {
+      const { result, load, manual } = startLoadThenRefresh();
+
+      await act(async () => manual.reject(new ApiError('slow down', 429, 30)));
       await act(async () => load.resolve(sample));
 
       expect(result.current.prices).toEqual(sample);
       expect(result.current.error).toBeNull();
+    });
+
+    it.each([
+      ['answers late', null],
+      ['fails late', new Error('network down')],
+    ])('keeps the warning of a newer empty refresh when an older load %s', async (_outcome, failure) => {
+      const load = deferred<AggregatedPrice[]>();
+      vi.spyOn(client, 'getPrices').mockResolvedValueOnce(sample).mockReturnValueOnce(load.promise);
+      vi.spyOn(client, 'refreshPrices').mockResolvedValue([]);
+      const { result } = renderHook(() => usePrices());
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      const loadedAt = result.current.loadedAt;
+
+      await act(() => result.current.refresh());
+      expect(result.current.error).toBe('The API returned no prices.');
+      await act(async () => (failure ? load.reject(failure) : load.resolve(fresher)));
+
+      expect(result.current.error).toBe('The API returned no prices.');
+      expect(result.current.prices).toEqual(sample);
+      expect(result.current.loadedAt).toBe(loadedAt);
     });
 
     it('keeps the newer of two overlapping loads', async () => {
@@ -359,14 +389,14 @@ describe('usePrices', () => {
       expect(result.current.prices).toEqual(fresher);
     });
 
-    it('accepts the older of two overlapping loads when the newer one failed', async () => {
+    it('ignores the older of two overlapping loads when the newer one failed', async () => {
       const { result, first, second } = await startTwoLoads();
 
       await act(async () => second.reject(new Error('network down')));
       await act(async () => first.resolve(sample));
 
-      expect(result.current.prices).toEqual(sample);
-      expect(result.current.error).toBeNull();
+      expect(result.current.prices).toEqual([]);
+      expect(result.current.error).toBe('network down');
     });
 
     it.each([

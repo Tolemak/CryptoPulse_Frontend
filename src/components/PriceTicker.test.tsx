@@ -96,7 +96,7 @@ describe('PriceTicker', () => {
     expect(document.querySelectorAll('.price-card')).toHaveLength(10);
   });
 
-  it('marks only the rows whose price is older than 65 minutes', () => {
+  it('marks only the rows whose price is older than 65 minutes or has no valid time', () => {
     const prices = [
       priceFor('BTC_USD', { updatedAt: minutesAgo(65) }),
       priceFor('ETH_USD', { updatedAt: minutesAgo(66) }),
@@ -106,7 +106,8 @@ describe('PriceTicker', () => {
     render(<PriceTicker prices={prices} now={NOW} pricesAt={PRICES_AT} loading={false} error={null} />);
 
     const names = screen.getAllByRole('rowheader').map((header) => header.textContent);
-    expect(names).toEqual(['BTC', 'ETH 1 h 6 min old', 'SOL 6 h old', 'ADA']);
+    expect(names).toEqual(['BTC', 'ETH 1 h 6 min old', 'SOL 6 h old', 'ADA age unknown']);
+    expect(document.body.innerHTML).not.toMatch(/Invalid Date|NaN/);
   });
 
   it('marks a drop from the all-time high as a loss', () => {

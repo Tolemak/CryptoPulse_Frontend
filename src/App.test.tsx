@@ -51,6 +51,17 @@ describe('App', () => {
     expect(await screen.findByRole('rowheader', { name })).toBeDefined();
   });
 
+  it.each([
+    ['en', 'BTC age unknown'],
+    ['pl', 'BTC wiek nieznany'],
+  ])('marks a price without a valid time in %s', async (lang, name) => {
+    localStorage.setItem('lang', lang);
+    vi.spyOn(client, 'getPrices').mockResolvedValue([{ ...sample[0], updatedAt: 'broken' }]);
+    render(<App />);
+
+    expect(await screen.findByRole('rowheader', { name })).toBeDefined();
+  });
+
   it('marks a price as old while the page stays open', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const updatedAt = new Date(Date.now() - 65 * 60_000 + 5_000).toISOString();
@@ -172,6 +183,24 @@ describe('App', () => {
 
     expect(document.querySelectorAll('.price-card')).toHaveLength(1);
     expect(screen.getByRole('status').textContent).toMatch(/Cannot reach the API/);
+    expect(document.querySelector('tolemak-field[label="API"]')?.textContent).toBe('offline');
+  });
+
+  it.each([
+    ['en', 'No prices are available now — showing the last known ones, retrying automatically.'],
+    ['pl', 'Brak dostępnych cen w tej chwili — pokazuję ostatnie znane, ponawiam automatycznie.'],
+  ])('reports missing prices, not a lost connection, after an empty answer in %s', async (lang, message) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    localStorage.setItem('lang', lang);
+    vi.spyOn(client, 'getPrices').mockResolvedValueOnce(sample).mockResolvedValue([]);
+    render(<App />);
+    await waitFor(() => expect(document.querySelectorAll('.price-card')).toHaveLength(1));
+
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+
+    expect(document.querySelectorAll('.price-card')).toHaveLength(1);
+    expect(screen.getByRole('status').textContent).toBe(message);
+    expect(document.querySelector('tolemak-field[label="API"]')).toBeNull();
   });
 
   it('triggers a manual refresh', async () => {

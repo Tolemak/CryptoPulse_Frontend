@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import './App.css';
 import { PriceTicker } from './components/PriceTicker';
 import { StatusBar } from './components/StatusBar';
-import { usePrices } from './hooks/usePrices';
+import { NO_PRICES_ERROR, usePrices } from './hooks/usePrices';
 import { LangContext, useT, type Lang, type LangContextType } from './i18n';
 import { ThemeProvider } from './contexts/ThemeContext';
 
@@ -69,7 +69,7 @@ function Dashboard() {
         </span>
       </footer>
 
-      <StatusBar prices={prices} pricesAt={pricesAt} offline={error !== null} />
+      <StatusBar prices={prices} pricesAt={pricesAt} offline={error !== null && error !== NO_PRICES_ERROR} />
     </div>
   );
 }
