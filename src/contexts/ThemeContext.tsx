@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ThemeContext, type Theme } from './themeContextValue';
 import { radialViewTransition } from '../utils/viewTransition';
+
+type Theme = 'light' | 'dark';
 
 const THEME_KEY = 'theme';
 
@@ -46,7 +47,5 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('tolemak-theme', onTheme);
   }, []);
 
-  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-
-  return <ThemeContext.Provider value={{ theme, toggleTheme }}>{children}</ThemeContext.Provider>;
+  return children;
 }

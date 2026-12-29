@@ -15,4 +15,10 @@ export const formatDateTime = (iso: string) => new Date(iso).toLocaleString();
 
 export const formatDate = (iso: string) => new Date(iso).toLocaleDateString();
 
+export const formatAge = (ms: number) => {
+  const minutes = Math.floor(ms / 60_000);
+  const rest = minutes % 60;
+  return `${Math.floor(minutes / 60)} h${rest > 0 ? ` ${rest} min` : ''}`;
+};
+
 export const formatPct = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(2)}%`;

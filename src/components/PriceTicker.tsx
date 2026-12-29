@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { NO_PRICES_ERROR } from '../hooks/usePrices';
 import { useT } from '../i18n';
 import type { AggregatedPrice, Exchange } from '../types';
-import { formatAmount, formatDate, formatDateTime, formatPct, formatPrice, formatTime } from '../utils/format';
+import { formatAge, formatAmount, formatDate, formatDateTime, formatPct, formatPrice, formatTime } from '../utils/format';
 
 const COLLAPSED_COUNT = 10;
+const OLD_PRICE_MS = 65 * 60_000;
 
 const EXCHANGES: { id: Exchange; name: string }[] = [
   { id: 'binance', name: 'Binance' },
@@ -13,13 +15,16 @@ const EXCHANGES: { id: Exchange; name: string }[] = [
 
 interface Props {
   prices: AggregatedPrice[];
+  now: number;
   pricesAt: string | null;
   loading: boolean;
   error: string | null;
 }
 
-function PriceRow({ price }: { price: AggregatedPrice }) {
+function PriceRow({ price, now }: { price: AggregatedPrice; now: number }) {
   const t = useT();
+  const age = now - Date.parse(price.updatedAt);
+  const ageUnknown = Number.isNaN(age);
   const quotes = new Map(price.breakdown.map((quote) => [quote.exchange, quote.price]));
   const values = [...quotes.values()];
   const compared = values.length > 1;
@@ -33,8 +38,16 @@ function PriceRow({ price }: { price: AggregatedPrice }) {
       : t.prices.athUnavailable;
 
   return (
-    <tr className="price-card" title={t.prices.updated.replace('{time}', formatTime(price.updatedAt))}>
-      <th scope="row" className="coin">{price.pair.split('_')[0]}</th>
+    <tr className="price-card" title={ageUnknown ? undefined : t.prices.updated.replace('{time}', formatTime(price.updatedAt))}>
+      <th scope="row" className="coin">
+        {price.pair.split('_')[0]}
+        {(ageUnknown || age > OLD_PRICE_MS) && (
+          <>
+            {' '}
+            <span className="price-age">{ageUnknown ? t.prices.ageUnknown : t.prices.age.replace('{age}', formatAge(age))}</span>
+          </>
+        )}
+      </th>
       <td className="led median">{formatAmount(price.median)}</td>
       {EXCHANGES.map(({ id }) => {
         const quote = quotes.get(id);
@@ -59,7 +72,7 @@ function PriceRow({ price }: { price: AggregatedPrice }) {
   );
 }
 
-export function PriceTicker({ prices, pricesAt, loading, error }: Props) {
+export function PriceTicker({ prices, now, pricesAt, loading, error }: Props) {
   const t = useT();
   const [expanded, setExpanded] = useState(false);
   const stale = error !== null && prices.length > 0;
@@ -79,11 +92,14 @@ export function PriceTicker({ prices, pricesAt, loading, error }: Props) {
   const hiddenCount = prices.length - COLLAPSED_COUNT;
   const visiblePrices = expanded || hiddenCount <= 0 ? prices : prices.slice(0, COLLAPSED_COUNT);
 
+  let staleNotice = pricesAt ? t.prices.stale.replace('{time}', formatDateTime(pricesAt)) : t.prices.staleUnknown;
+  if (error === NO_PRICES_ERROR) staleNotice = t.prices.unavailable;
+
   return (
     <>
       {stale && (
         <p className="status status-stale" role="status">
-          {pricesAt ? t.prices.stale.replace('{time}', formatDateTime(pricesAt)) : t.prices.staleUnknown}
+          {staleNotice}
         </p>
       )}
       <div className={stale ? 'price-grid price-grid-stale' : 'price-grid'}>
@@ -101,7 +117,7 @@ export function PriceTicker({ prices, pricesAt, loading, error }: Props) {
           </thead>
           <tbody>
             {visiblePrices.map((price) => (
-              <PriceRow key={price.pair} price={price} />
+              <PriceRow key={price.pair} price={price} now={now} />
             ))}
           </tbody>
         </table>

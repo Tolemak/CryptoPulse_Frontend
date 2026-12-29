@@ -5,6 +5,8 @@ import type { AggregatedPrice } from '../types';
 const POLL_INTERVAL_MS = 15_000;
 const MANUAL_REFRESH_COOLDOWN_MS = 60_000;
 
+export const NO_PRICES_ERROR = 'The API returned no prices.';
+
 const newestUpdate = (prices: AggregatedPrice[]) =>
   prices.reduce<string | null>((newest, { updatedAt }) => {
     const time = Date.parse(updatedAt);
@@ -19,18 +21,25 @@ export function usePrices() {
 
   const mounted = useRef(false);
   const lastStarted = useRef(0);
-  const lastSucceeded = useRef(0);
+  const lastFinished = useRef(0);
+  const hasPrices = useRef(false);
 
   const accept = useCallback((id: number, data: AggregatedPrice[]) => {
-    if (id < lastSucceeded.current) return;
-    lastSucceeded.current = id;
+    if (id < lastFinished.current) return;
+    lastFinished.current = id;
+    if (data.length === 0 && hasPrices.current) {
+      setError(NO_PRICES_ERROR);
+      return;
+    }
+    hasPrices.current = data.length > 0;
     setPrices(data);
     setLoadedAt(new Date().toISOString());
     setError(null);
     setLoading(false);
   }, []);
   const fail = useCallback((id: number, e: unknown, fallback: string) => {
-    if (id < lastSucceeded.current) return;
+    if (id < lastFinished.current) return;
+    lastFinished.current = id;
     setError(e instanceof Error ? e.message : fallback);
   }, []);
   const [refreshing, setRefreshing] = useState(false);
@@ -103,6 +112,7 @@ export function usePrices() {
     prices,
     loadedAt,
     pricesAt,
+    now,
     loading,
     error,
     refresh,

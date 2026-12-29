@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import './App.css';
 import { PriceTicker } from './components/PriceTicker';
 import { StatusBar } from './components/StatusBar';
-import { usePrices } from './hooks/usePrices';
+import { NO_PRICES_ERROR, usePrices } from './hooks/usePrices';
 import { LangContext, useT, type Lang, type LangContextType } from './i18n';
 import { ThemeProvider } from './contexts/ThemeContext';
 
@@ -12,6 +12,7 @@ function Dashboard() {
     prices,
     loadedAt,
     pricesAt,
+    now,
     loading,
     error,
     refresh,
@@ -49,7 +50,7 @@ function Dashboard() {
           </button>
         </div>
         {refreshBlocked && <p className="status refresh-notice">{t.prices.refreshNotice}</p>}
-        <PriceTicker prices={prices} pricesAt={pricesAt} loading={loading} error={error} />
+        <PriceTicker prices={prices} now={now} pricesAt={pricesAt} loading={loading} error={error} />
       </section>
 
       <footer className="app-footer">
@@ -68,7 +69,7 @@ function Dashboard() {
         </span>
       </footer>
 
-      <StatusBar prices={prices} pricesAt={pricesAt} offline={error !== null} />
+      <StatusBar prices={prices} pricesAt={pricesAt} offline={error !== null && error !== NO_PRICES_ERROR} />
     </div>
   );
 }

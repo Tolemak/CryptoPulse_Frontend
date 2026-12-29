@@ -1,9 +1,16 @@
-import { act, cleanup, render, renderHook } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from './ThemeContext';
-import { useTheme } from './useTheme';
 
-const wrapper = ({ children }: { children: React.ReactNode }) => <ThemeProvider>{children}</ThemeProvider>;
+const renderProvider = () => render(<ThemeProvider><span>inside</span></ThemeProvider>);
+const shownTheme = () => document.documentElement.getAttribute('data-theme');
+const chooseOtherTheme = () => {
+  const theme = shownTheme() === 'dark' ? 'light' : 'dark';
+  act(() => {
+    document.body.dispatchEvent(new CustomEvent('tolemak-theme', { detail: { theme }, bubbles: true, cancelable: true }));
+  });
+  return theme;
+};
 
 beforeEach(() => {
   localStorage.clear();
@@ -16,9 +23,9 @@ describe('ThemeProvider', () => {
   it('falls back to light when nothing is stored and the OS has no preference', () => {
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: false }));
 
-    const { result } = renderHook(() => useTheme(), { wrapper });
+    renderProvider();
 
-    expect(result.current.theme).toBe('light');
+    expect(shownTheme()).toBe('light');
     vi.unstubAllGlobals();
   });
 
@@ -26,31 +33,28 @@ describe('ThemeProvider', () => {
     localStorage.setItem('theme', 'dark');
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: false }));
 
-    const { result } = renderHook(() => useTheme(), { wrapper });
+    renderProvider();
 
-    expect(result.current.theme).toBe('dark');
+    expect(shownTheme()).toBe('dark');
     vi.unstubAllGlobals();
   });
 
   it('picks up a dark OS preference when nothing is stored', () => {
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }));
 
-    const { result } = renderHook(() => useTheme(), { wrapper });
+    renderProvider();
 
-    expect(result.current.theme).toBe('dark');
+    expect(shownTheme()).toBe('dark');
     vi.unstubAllGlobals();
   });
 
-  it('persists the toggled theme and reflects it on the document', () => {
-    const { result } = renderHook(() => useTheme(), { wrapper });
-    const initial = result.current.theme;
+  it('persists the chosen theme and reflects it on the document', () => {
+    renderProvider();
 
-    act(() => result.current.toggleTheme());
+    const chosen = chooseOtherTheme();
 
-    const toggled = initial === 'dark' ? 'light' : 'dark';
-    expect(result.current.theme).toBe(toggled);
-    expect(localStorage.getItem('theme')).toBe(toggled);
-    expect(document.documentElement.getAttribute('data-theme')).toBe(toggled);
+    expect(shownTheme()).toBe(chosen);
+    expect(localStorage.getItem('theme')).toBe(chosen);
   });
 
   it('keeps working when storage access throws', () => {
@@ -61,23 +65,16 @@ describe('ThemeProvider', () => {
       throw new DOMException('blocked', 'SecurityError');
     });
 
-    const { result } = renderHook(() => useTheme(), { wrapper });
-    const initial = result.current.theme;
-    act(() => result.current.toggleTheme());
+    renderProvider();
+    const chosen = chooseOtherTheme();
 
-    expect(result.current.theme).toBe(initial === 'dark' ? 'light' : 'dark');
+    expect(shownTheme()).toBe(chosen);
     vi.restoreAllMocks();
   });
 
   it('renders its children', () => {
-    const { getByText } = render(<ThemeProvider><span>inside</span></ThemeProvider>);
+    const { getByText } = renderProvider();
 
     expect(getByText('inside')).toBeDefined();
-  });
-});
-
-describe('useTheme', () => {
-  it('refuses to work outside a provider', () => {
-    expect(() => renderHook(() => useTheme())).toThrow(/ThemeProvider/);
   });
 });

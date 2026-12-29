@@ -109,6 +109,55 @@ describe('usePrices', () => {
     expect(result.current.loadedAt).toBe(loadedAt);
   });
 
+  describe.each([
+    ['an empty list', () => Response.json([]), 'The API returned no prices.'],
+    ['503', () => Response.json({ error: 'No fresh prices' }, { status: 503 }), 'No fresh prices'],
+  ])('when the API answers %s after prices were shown', (_answer, answer, message) => {
+    const loadThenAnswer = async () => {
+      const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(sample)).mockImplementation(async () => answer());
+      const { result } = renderHook(() => usePrices());
+      await waitFor(() => expect(result.current.prices).toEqual(sample));
+      return { result, fetchMock, loadedAt: result.current.loadedAt };
+    };
+
+    it('keeps them and reports an error on a poll, then recovers', async () => {
+      const { result, fetchMock, loadedAt } = await loadThenAnswer();
+
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+
+      expect(result.current.prices).toEqual(sample);
+      expect(result.current.error).toBe(message);
+      expect(result.current.loadedAt).toBe(loadedAt);
+
+      const newer = [{ ...sample[0], median: 250 }];
+      fetchMock.mockImplementation(async () => Response.json(newer));
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+
+      expect(result.current.prices).toEqual(newer);
+      expect(result.current.error).toBeNull();
+    });
+
+    it('keeps them and reports an error on a manual refresh', async () => {
+      const { result } = await loadThenAnswer();
+
+      await act(() => result.current.refresh());
+
+      expect(result.current.prices).toEqual(sample);
+      expect(result.current.error).toBe(message);
+    });
+  });
+
+  it('treats an empty list on the first load as no data, not an error', async () => {
+    vi.spyOn(client, 'getPrices').mockResolvedValue([]);
+
+    const { result } = renderHook(() => usePrices());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+
+    expect(result.current.prices).toEqual([]);
+    expect(result.current.error).toBeNull();
+  });
+
   it('clears the error once a poll succeeds again', async () => {
     vi.spyOn(client, 'getPrices').mockRejectedValueOnce(new Error('network down')).mockResolvedValue(sample);
 
@@ -280,15 +329,45 @@ describe('usePrices', () => {
       expect(result.current.loading).toBe(false);
     });
 
-    it('accepts an earlier load that succeeds after a later refresh failed', async () => {
+    it('ignores an earlier load that succeeds after a later refresh failed', async () => {
       const { result, load, manual } = startLoadThenRefresh();
 
       await act(async () => manual.reject(new Error('refresh exploded')));
+      await act(async () => load.resolve(sample));
+
+      expect(result.current.prices).toEqual([]);
       expect(result.current.error).toBe('refresh exploded');
+      expect(result.current.loading).toBe(false);
+    });
+
+    it('accepts an earlier load after a later refresh was rate limited', async () => {
+      const { result, load, manual } = startLoadThenRefresh();
+
+      await act(async () => manual.reject(new ApiError('slow down', 429, 30)));
       await act(async () => load.resolve(sample));
 
       expect(result.current.prices).toEqual(sample);
       expect(result.current.error).toBeNull();
+    });
+
+    it.each([
+      ['answers late', null],
+      ['fails late', new Error('network down')],
+    ])('keeps the warning of a newer empty refresh when an older load %s', async (_outcome, failure) => {
+      const load = deferred<AggregatedPrice[]>();
+      vi.spyOn(client, 'getPrices').mockResolvedValueOnce(sample).mockReturnValueOnce(load.promise);
+      vi.spyOn(client, 'refreshPrices').mockResolvedValue([]);
+      const { result } = renderHook(() => usePrices());
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      const loadedAt = result.current.loadedAt;
+
+      await act(() => result.current.refresh());
+      expect(result.current.error).toBe('The API returned no prices.');
+      await act(async () => (failure ? load.reject(failure) : load.resolve(fresher)));
+
+      expect(result.current.error).toBe('The API returned no prices.');
+      expect(result.current.prices).toEqual(sample);
+      expect(result.current.loadedAt).toBe(loadedAt);
     });
 
     it('keeps the newer of two overlapping loads', async () => {
@@ -310,14 +389,14 @@ describe('usePrices', () => {
       expect(result.current.prices).toEqual(fresher);
     });
 
-    it('accepts the older of two overlapping loads when the newer one failed', async () => {
+    it('ignores the older of two overlapping loads when the newer one failed', async () => {
       const { result, first, second } = await startTwoLoads();
 
       await act(async () => second.reject(new Error('network down')));
       await act(async () => first.resolve(sample));
 
-      expect(result.current.prices).toEqual(sample);
-      expect(result.current.error).toBeNull();
+      expect(result.current.prices).toEqual([]);
+      expect(result.current.error).toBe('network down');
     });
 
     it.each([
