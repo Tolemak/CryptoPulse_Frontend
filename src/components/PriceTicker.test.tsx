@@ -41,20 +41,20 @@ describe('PriceTicker', () => {
 
     expect(document.querySelectorAll('.price-card')).toHaveLength(1);
     expect(document.querySelector('.price-grid-stale')).not.toBeNull();
-    expect(screen.getByRole('status').textContent).toContain(new Date(PRICES_AT).toLocaleString());
+    expect(document.querySelector('.status-stale')?.textContent).toContain(new Date(PRICES_AT).toLocaleString('en-US'));
     expect(screen.queryByText(/boom/)).toBeNull();
   });
 
   it('still marks the data stale when the load time is unknown', () => {
     render(<PriceTicker prices={[priceFor('BTC_USD')]} now={NOW} pricesAt={null} loading={false} error="boom" />);
 
-    expect(screen.getByRole('status').textContent).toMatch(/out of date/);
+    expect(document.querySelector('.status-stale')?.textContent).toMatch(/out of date/);
   });
 
   it('shows no stale notice while fetches succeed', () => {
     render(<PriceTicker prices={[priceFor('BTC_USD')]} now={NOW} pricesAt={PRICES_AT} loading={false} error={null} />);
 
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(document.querySelector('.status-stale')).toBeNull();
     expect(document.querySelector('.price-grid-stale')).toBeNull();
   });
 

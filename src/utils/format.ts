@@ -1,19 +1,19 @@
 const priceDigits = (value: number) => {
   const abs = Math.abs(value);
-  const maximumFractionDigits = abs > 0 && abs < 1 ? Math.max(2, 1 - Math.floor(Math.log10(abs))) : 2;
-  return { minimumFractionDigits: Math.min(2, maximumFractionDigits), maximumFractionDigits };
+  const maximumFractionDigits = abs > 0 && abs < 100 ? Math.min(20, 4 - Math.floor(Math.log10(abs))) : 2;
+  return { minimumFractionDigits: 2, maximumFractionDigits };
 };
 
-export const formatPrice = (value: number) =>
-  value.toLocaleString('en-US', { style: 'currency', currency: 'USD', ...priceDigits(value) });
+export const formatPrice = (value: number, locale: string) =>
+  value.toLocaleString(locale, { style: 'currency', currency: 'USD', ...priceDigits(value) });
 
-export const formatAmount = (value: number) => value.toLocaleString('en-US', priceDigits(value));
+export const formatAmount = (value: number, locale: string) => value.toLocaleString(locale, priceDigits(value));
 
-export const formatTime = (iso: string) => new Date(iso).toLocaleTimeString();
+export const formatTime = (iso: string, locale: string) => new Date(iso).toLocaleTimeString(locale);
 
-export const formatDateTime = (iso: string) => new Date(iso).toLocaleString();
+export const formatDateTime = (iso: string, locale: string) => new Date(iso).toLocaleString(locale);
 
-export const formatDate = (iso: string) => new Date(iso).toLocaleDateString();
+export const formatDate = (iso: string, locale: string) => new Date(iso).toLocaleDateString(locale);
 
 export const formatAge = (ms: number) => {
   const minutes = Math.floor(ms / 60_000);
@@ -21,4 +21,7 @@ export const formatAge = (ms: number) => {
   return `${Math.floor(minutes / 60)} h${rest > 0 ? ` ${rest} min` : ''}`;
 };
 
-export const formatPct = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(2)}%`;
+export const formatPct = (value: number, locale: string) =>
+  `${value.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+
+export const formatChange = (value: number, locale: string) => `${value > 0 ? '+' : ''}${formatPct(value, locale)}`;

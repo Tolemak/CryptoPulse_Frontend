@@ -81,7 +81,7 @@
   cursor: pointer;
 }
 
-.refresh-btn:disabled {
+.refresh-btn[aria-disabled='true'] {
   opacity: 0.55;
   cursor: not-allowed;
 }
