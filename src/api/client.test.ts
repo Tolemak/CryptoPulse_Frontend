@@ -15,6 +15,7 @@ function mockFetch(response: Partial<Response> & { json: () => Promise<unknown> 
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const VALID_PRICE = {
@@ -48,6 +49,14 @@ describe('getPrices', () => {
     mockFetch({ json: () => Promise.resolve({ not: 'an array' }) });
 
     await expect(getPrices()).rejects.toMatchObject({ name: 'ApiError' });
+  });
+
+  it('drops only the wrong entries of a breakdown', async () => {
+    const good = { exchange: 'kraken', pair: 'BTC_USD', price: 65000, fetchedAt: '2026-01-01T00:00:00Z' };
+    const breakdown = [null, 'kraken', { ...good, exchange: 7 }, { ...good, price: '65000' }, { ...good, price: Infinity }, good];
+    mockFetch({ json: () => Promise.resolve([{ ...VALID_PRICE, breakdown }, VALID_PRICE]) });
+
+    await expect(getPrices()).resolves.toEqual([{ ...VALID_PRICE, breakdown: [good] }, VALID_PRICE]);
   });
 
   it('requests the prices endpoint with GET', async () => {
@@ -93,6 +102,29 @@ describe('getPrices', () => {
     });
 
     await expect(getPrices()).rejects.toThrow('Request failed with status 500');
+  });
+});
+
+describe('time limit', () => {
+  it('ends a request without an answer, a refresh later than a load', async () => {
+    const limits = new Map<number, AbortController>();
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controller = new AbortController();
+      limits.set(ms, controller);
+      return controller.signal;
+    });
+    vi.stubGlobal('fetch', (_url: string, { signal }: { signal: AbortSignal }) =>
+      new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason))),
+    );
+
+    const load = getPrices();
+    const refresh = refreshPrices();
+    const [loadLimit, refreshLimit] = [...limits.keys()];
+    expect(refreshLimit).toBeGreaterThan(loadLimit);
+    for (const controller of limits.values()) controller.abort(new Error('timed out'));
+
+    await expect(load).rejects.toThrow('timed out');
+    await expect(refresh).rejects.toThrow('timed out');
   });
 });
 

@@ -15,7 +15,6 @@ const newestUpdate = (prices: AggregatedPrice[]) =>
 
 export function usePrices() {
   const [prices, setPrices] = useState<AggregatedPrice[]>([]);
-  const [loadedAt, setLoadedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,6 +22,7 @@ export function usePrices() {
   const lastStarted = useRef(0);
   const lastFinished = useRef(0);
   const hasPrices = useRef(false);
+  const refreshRunning = useRef(false);
 
   const accept = useCallback((id: number, data: AggregatedPrice[]) => {
     if (id < lastFinished.current) return;
@@ -33,21 +33,26 @@ export function usePrices() {
     }
     hasPrices.current = data.length > 0;
     setPrices(data);
-    setLoadedAt(new Date().toISOString());
     setError(null);
     setLoading(false);
   }, []);
   const fail = useCallback((id: number, e: unknown, fallback: string) => {
+    if (e instanceof ApiError && e.status === 503) {
+      accept(id, []);
+      return;
+    }
     if (id < lastFinished.current) return;
     lastFinished.current = id;
     setError(e instanceof Error ? e.message : fallback);
-  }, []);
+  }, [accept]);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshBlocked, setRefreshBlocked] = useState(false);
+  const [refreshCompleted, setRefreshCompleted] = useState(false);
   const [nextManualRefreshAt, setNextManualRefreshAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(async () => {
+    if (refreshRunning.current) return;
     const id = ++lastStarted.current;
     try {
       const data = await getPrices();
@@ -84,15 +89,18 @@ export function usePrices() {
   const manualRefreshCooldownSeconds = cooledDown ? 0 : Math.ceil((nextManualRefreshAt - now) / 1000);
 
   const refresh = useCallback(async () => {
-    if (!mounted.current || Date.now() < nextManualRefreshAt || refreshing) return;
+    if (!mounted.current || !canManuallyRefresh || refreshRunning.current) return;
 
     const id = ++lastStarted.current;
+    refreshRunning.current = true;
     setRefreshing(true);
     setRefreshBlocked(false);
+    setRefreshCompleted(false);
     try {
       const data = await refreshPrices();
       if (!mounted.current) return;
       accept(id, data);
+      setRefreshCompleted(true);
       setNextManualRefreshAt(Date.now() + MANUAL_REFRESH_COOLDOWN_MS);
     } catch (e) {
       if (!mounted.current) return;
@@ -102,15 +110,16 @@ export function usePrices() {
         setRefreshBlocked(true);
       } else {
         fail(id, e, 'Refresh failed.');
+        setRefreshCompleted(true);
       }
     } finally {
+      refreshRunning.current = false;
       if (mounted.current) setRefreshing(false);
     }
-  }, [accept, fail, nextManualRefreshAt, refreshing]);
+  }, [accept, fail, canManuallyRefresh]);
 
   return {
     prices,
-    loadedAt,
     pricesAt,
     now,
     loading,
@@ -118,6 +127,7 @@ export function usePrices() {
     refresh,
     refreshing,
     refreshBlocked: refreshBlocked && !cooledDown,
+    refreshCompleted,
     canManuallyRefresh,
     manualRefreshCooldownSeconds,
   };

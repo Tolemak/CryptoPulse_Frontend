@@ -5,12 +5,12 @@ import { StatusBar } from './components/StatusBar';
 import { NO_PRICES_ERROR, usePrices } from './hooks/usePrices';
 import { LangContext, useT, type Lang, type LangContextType } from './i18n';
 import { ThemeProvider } from './contexts/ThemeContext';
+import { errorNotice } from './utils/errorNotice';
 
 function Dashboard() {
   const t = useT();
   const {
     prices,
-    loadedAt,
     pricesAt,
     now,
     loading,
@@ -18,6 +18,7 @@ function Dashboard() {
     refresh,
     refreshing,
     refreshBlocked,
+    refreshCompleted,
     canManuallyRefresh,
     manualRefreshCooldownSeconds,
   } = usePrices();
@@ -29,11 +30,23 @@ function Dashboard() {
     refreshLabel = t.prices.refreshCooldown.replace('{seconds}', String(manualRefreshCooldownSeconds));
   }
 
+  let announcement = '';
+  if (!refreshing) {
+    const notice = errorNotice(t, error, prices.length > 0, pricesAt);
+    if (refreshBlocked) {
+      announcement = t.prices.refreshNotice;
+    } else if (notice) {
+      announcement = notice;
+    } else if (refreshCompleted) {
+      announcement = prices.length > 0 ? t.prices.refreshed : t.prices.empty;
+    }
+  }
+
   return (
     <div className="app">
       <header className="app-header">
         <h1>
-          <span className="pulse" key={loadedAt ?? 'waiting'} aria-hidden="true" />
+          <span className="pulse" key={pricesAt ?? 'waiting'} aria-hidden="true" />
           {t.app.title}
         </h1>
         <p>{t.app.subtitle}</p>
@@ -45,10 +58,13 @@ function Dashboard() {
             <h2 id="prices-title">{t.prices.title}</h2>
             <p className="legend">{t.board.legend}</p>
           </div>
-          <button type="button" onClick={refresh} disabled={!canManuallyRefresh} className="refresh-btn">
+          <button type="button" onClick={refresh} aria-disabled={!canManuallyRefresh} className="refresh-btn">
             {refreshLabel}
           </button>
         </div>
+        <p className="visually-hidden" role="status">
+          {announcement}
+        </p>
         {refreshBlocked && <p className="status refresh-notice">{t.prices.refreshNotice}</p>}
         <PriceTicker prices={prices} now={now} pricesAt={pricesAt} loading={loading} error={error} />
       </section>

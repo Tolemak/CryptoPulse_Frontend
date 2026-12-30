@@ -4,6 +4,7 @@ export type Lang = 'pl' | 'en';
 
 const translations = {
   pl: {
+    locale: 'pl-PL',
     app: {
       title: 'CryptoPulse',
       subtitle: 'Ceny z kilku giełd, pobierane co godzinę, z alertami webhookowymi.',
@@ -27,6 +28,7 @@ const translations = {
       athUnavailable: 'Brak danych o szczycie',
       refresh: 'Odśwież',
       refreshing: 'Odświeżanie…',
+      refreshed: 'Ceny odświeżone.',
       refreshCooldown: 'Odśwież ({seconds}s)',
       refreshNotice: 'Ktoś już niedawno odświeżył — spróbuj ponownie za chwilę.',
       showMore: 'Pokaż pozostałe ({count})',
@@ -49,6 +51,7 @@ const translations = {
     },
   },
   en: {
+    locale: 'en-US',
     app: {
       title: 'CryptoPulse',
       subtitle: 'Prices from several exchanges, fetched every hour, with webhook alerts.',
@@ -72,6 +75,7 @@ const translations = {
       athUnavailable: 'No ATH data yet',
       refresh: 'Refresh',
       refreshing: 'Refreshing…',
+      refreshed: 'Prices refreshed.',
       refreshCooldown: 'Refresh ({seconds}s)',
       refreshNotice: 'A refresh was already requested recently — try again shortly.',
       showMore: 'Show the rest ({count})',
@@ -111,3 +115,5 @@ export const useT = () => {
   const { lang } = useLang();
   return translations[lang];
 };
+
+export type Translation = ReturnType<typeof useT>;

@@ -26,7 +26,7 @@ export function StatusBar({ prices, pricesAt, offline }: Props) {
           {exchanges}/{EXCHANGE_COUNT}
         </tolemak-field>
       )}
-      {pricesAt && <tolemak-field label={t.bar.refreshed}>{formatDateTime(pricesAt)}</tolemak-field>}
+      {pricesAt && <tolemak-field label={t.bar.refreshed}>{formatDateTime(pricesAt, t.locale)}</tolemak-field>}
       {prices.length > 0 && <tolemak-field label={t.bar.pairs}>{prices.length}</tolemak-field>}
     </tolemak-bar>
   );

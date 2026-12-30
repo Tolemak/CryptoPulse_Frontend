@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { NO_PRICES_ERROR } from '../hooks/usePrices';
 import { useT } from '../i18n';
 import type { AggregatedPrice, Exchange } from '../types';
-import { formatAge, formatAmount, formatDate, formatDateTime, formatPct, formatPrice, formatTime } from '../utils/format';
+import { errorNotice } from '../utils/errorNotice';
+import { formatAge, formatAmount, formatChange, formatDate, formatPct, formatPrice, formatTime } from '../utils/format';
 
 const COLLAPSED_COUNT = 10;
 const OLD_PRICE_MS = 65 * 60_000;
@@ -33,12 +33,12 @@ function PriceRow({ price, now }: { price: AggregatedPrice; now: number }) {
   const athTitle =
     price.athPrice !== null
       ? t.prices.ath
-          .replace('{price}', formatPrice(price.athPrice))
-          .replace('{date}', price.athDate ? formatDate(price.athDate) : '?')
+          .replace('{price}', formatPrice(price.athPrice, t.locale))
+          .replace('{date}', price.athDate ? formatDate(price.athDate, t.locale) : '?')
       : t.prices.athUnavailable;
 
   return (
-    <tr className="price-card" title={ageUnknown ? undefined : t.prices.updated.replace('{time}', formatTime(price.updatedAt))}>
+    <tr className="price-card" title={ageUnknown ? undefined : t.prices.updated.replace('{time}', formatTime(price.updatedAt, t.locale))}>
       <th scope="row" className="coin">
         {price.pair.split('_')[0]}
         {(ageUnknown || age > OLD_PRICE_MS) && (
@@ -48,22 +48,22 @@ function PriceRow({ price, now }: { price: AggregatedPrice; now: number }) {
           </>
         )}
       </th>
-      <td className="led median">{formatAmount(price.median)}</td>
+      <td className="led median">{formatAmount(price.median, t.locale)}</td>
       {EXCHANGES.map(({ id }) => {
         const quote = quotes.get(id);
         if (quote === undefined) return <td key={id} className="led missing">—</td>;
         const best = quote === cheapest;
         return (
           <td key={id} className={best ? 'led best' : 'led'}>
-            {formatAmount(quote)}
+            {formatAmount(quote, t.locale)}
             {best && <span className="visually-hidden"> ({t.board.cheapest})</span>}
           </td>
         );
       })}
-      <td className="spread">{spread === null ? '—' : `${spread.toFixed(2)}%`}</td>
+      <td className="spread">{spread === null ? '—' : formatPct(spread, t.locale)}</td>
       <td className="price-ath" title={athTitle}>
         {price.pctFromAth !== null ? (
-          <span className={price.pctFromAth < 0 ? 'pct-down' : 'pct-up'}>{formatPct(price.pctFromAth)}</span>
+          <span className={price.pctFromAth < 0 ? 'pct-down' : 'pct-up'}>{formatChange(price.pctFromAth, t.locale)}</span>
         ) : (
           <span aria-label={t.prices.athUnavailable}>—</span>
         )}
@@ -76,9 +76,10 @@ export function PriceTicker({ prices, now, pricesAt, loading, error }: Props) {
   const t = useT();
   const [expanded, setExpanded] = useState(false);
   const stale = error !== null && prices.length > 0;
+  const notice = errorNotice(t, error, prices.length > 0, pricesAt);
 
-  if (error && !stale) {
-    return <p className="status status-error">{t.prices.error.replace('{error}', error)}</p>;
+  if (notice && !stale) {
+    return <p className="status status-error">{notice}</p>;
   }
 
   if (loading) {
@@ -92,16 +93,9 @@ export function PriceTicker({ prices, now, pricesAt, loading, error }: Props) {
   const hiddenCount = prices.length - COLLAPSED_COUNT;
   const visiblePrices = expanded || hiddenCount <= 0 ? prices : prices.slice(0, COLLAPSED_COUNT);
 
-  let staleNotice = pricesAt ? t.prices.stale.replace('{time}', formatDateTime(pricesAt)) : t.prices.staleUnknown;
-  if (error === NO_PRICES_ERROR) staleNotice = t.prices.unavailable;
-
   return (
     <>
-      {stale && (
-        <p className="status status-stale" role="status">
-          {staleNotice}
-        </p>
-      )}
+      {stale && <p className="status status-stale">{notice}</p>}
       <div className={stale ? 'price-grid price-grid-stale' : 'price-grid'}>
         <table className="board">
           <thead>

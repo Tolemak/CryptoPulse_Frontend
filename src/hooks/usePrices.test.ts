@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { usePrices } from './usePrices';
+import { NO_PRICES_ERROR, usePrices } from './usePrices';
 import { ApiError } from '../api/client';
 import * as client from '../api/client';
 import type { AggregatedPrice } from '../types';
@@ -74,15 +74,6 @@ describe('usePrices', () => {
     expect(result.current.error).toBe('network down');
   });
 
-  it('remembers when the prices were last loaded', async () => {
-    vi.spyOn(client, 'getPrices').mockResolvedValue(sample);
-
-    const { result } = renderHook(() => usePrices());
-
-    await waitFor(() => expect(result.current.loadedAt).not.toBeNull());
-    expect(Date.now() - Date.parse(result.current.loadedAt as string)).toBeLessThan(5_000);
-  });
-
   it('reports when the backend last fetched a price, not when the page asked', async () => {
     const updatedAt = '2026-01-01T01:00:00+00:00';
     vi.spyOn(client, 'getPrices').mockResolvedValue([{ ...sample[0], pair: 'SOL_USD', updatedAt: 'broken' }, sample[0], { ...sample[0], pair: 'ETH_USD', updatedAt }, sample[0]]);
@@ -97,7 +88,6 @@ describe('usePrices', () => {
 
     const { result } = renderHook(() => usePrices());
     await waitFor(() => expect(result.current.prices).toEqual(sample));
-    const loadedAt = result.current.loadedAt;
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(15_000);
@@ -106,28 +96,26 @@ describe('usePrices', () => {
     expect(getPrices.mock.calls.length).toBeGreaterThan(1);
     expect(result.current.error).toBe('network down');
     expect(result.current.prices).toEqual(sample);
-    expect(result.current.loadedAt).toBe(loadedAt);
   });
 
   describe.each([
-    ['an empty list', () => Response.json([]), 'The API returned no prices.'],
-    ['503', () => Response.json({ error: 'No fresh prices' }, { status: 503 }), 'No fresh prices'],
-  ])('when the API answers %s after prices were shown', (_answer, answer, message) => {
+    ['an empty list', () => Response.json([])],
+    ['503', () => Response.json({ error: 'No fresh prices' }, { status: 503 })],
+  ])('when the API answers %s after prices were shown', (_answer, answer) => {
     const loadThenAnswer = async () => {
       const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(sample)).mockImplementation(async () => answer());
       const { result } = renderHook(() => usePrices());
       await waitFor(() => expect(result.current.prices).toEqual(sample));
-      return { result, fetchMock, loadedAt: result.current.loadedAt };
+      return { result, fetchMock };
     };
 
     it('keeps them and reports an error on a poll, then recovers', async () => {
-      const { result, fetchMock, loadedAt } = await loadThenAnswer();
+      const { result, fetchMock } = await loadThenAnswer();
 
       await act(() => vi.advanceTimersByTimeAsync(15_000));
 
       expect(result.current.prices).toEqual(sample);
-      expect(result.current.error).toBe(message);
-      expect(result.current.loadedAt).toBe(loadedAt);
+      expect(result.current.error).toBe(NO_PRICES_ERROR);
 
       const newer = [{ ...sample[0], median: 250 }];
       fetchMock.mockImplementation(async () => Response.json(newer));
@@ -143,12 +131,15 @@ describe('usePrices', () => {
       await act(() => result.current.refresh());
 
       expect(result.current.prices).toEqual(sample);
-      expect(result.current.error).toBe(message);
+      expect(result.current.error).toBe(NO_PRICES_ERROR);
     });
   });
 
-  it('treats an empty list on the first load as no data, not an error', async () => {
-    vi.spyOn(client, 'getPrices').mockResolvedValue([]);
+  it.each([
+    ['an empty list', () => Promise.resolve([])],
+    ['503', () => Promise.reject(new ApiError('No fresh prices', 503))],
+  ])('treats %s on the first load as no data, not an error', async (_answer, answer) => {
+    vi.spyOn(client, 'getPrices').mockImplementation(answer);
 
     const { result } = renderHook(() => usePrices());
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -294,13 +285,11 @@ describe('usePrices', () => {
       const { result, load, manual } = startLoadThenRefresh();
 
       await act(async () => manual.resolve(fresher));
-      const loadedAt = result.current.loadedAt;
       expect(result.current.loading).toBe(false);
       await act(() => vi.advanceTimersByTimeAsync(1_000));
       await act(async () => load.resolve(sample));
 
       expect(result.current.prices).toEqual(fresher);
-      expect(result.current.loadedAt).toBe(loadedAt);
       expect(result.current.loading).toBe(false);
     });
 
@@ -359,7 +348,6 @@ describe('usePrices', () => {
       vi.spyOn(client, 'refreshPrices').mockResolvedValue([]);
       const { result } = renderHook(() => usePrices());
       await act(() => vi.advanceTimersByTimeAsync(15_000));
-      const loadedAt = result.current.loadedAt;
 
       await act(() => result.current.refresh());
       expect(result.current.error).toBe('The API returned no prices.');
@@ -367,7 +355,6 @@ describe('usePrices', () => {
 
       expect(result.current.error).toBe('The API returned no prices.');
       expect(result.current.prices).toEqual(sample);
-      expect(result.current.loadedAt).toBe(loadedAt);
     });
 
     it('keeps the newer of two overlapping loads', async () => {
@@ -400,26 +387,29 @@ describe('usePrices', () => {
     });
 
     it.each([
-      ['answer', null],
-      ['fail', new Error('refresh exploded')],
-    ])('keeps the result of a later load when an earlier refresh ends after it (%s)', async (_outcome, failure) => {
-      const load = deferred<AggregatedPrice[]>();
+      ['answers', null],
+      ['fails', new Error('refresh exploded')],
+    ])('starts no poll while a refresh runs and keeps its result when it %s', async (_outcome, failure) => {
       const manual = deferred<AggregatedPrice[]>();
-      vi.spyOn(client, 'getPrices').mockResolvedValueOnce([]).mockReturnValueOnce(load.promise);
+      const getPrices = vi.spyOn(client, 'getPrices').mockResolvedValue(sample);
       vi.spyOn(client, 'refreshPrices').mockReturnValue(manual.promise);
       const { result } = renderHook(() => usePrices());
+      await waitFor(() => expect(result.current.prices).toEqual(sample));
       act(() => {
         void result.current.refresh();
       });
       await act(() => vi.advanceTimersByTimeAsync(15_000));
 
-      await act(async () => load.resolve(fresher));
+      expect(getPrices).toHaveBeenCalledTimes(1);
       expect(result.current.refreshing).toBe(true);
-      await act(async () => (failure ? manual.reject(failure) : manual.resolve(sample)));
+      await act(async () => (failure ? manual.reject(failure) : manual.resolve(fresher)));
 
-      expect(result.current.prices).toEqual(fresher);
-      expect(result.current.error).toBeNull();
+      expect(result.current.prices).toEqual(failure ? sample : fresher);
+      expect(result.current.error).toBe(failure ? 'refresh exploded' : null);
       expect(result.current.refreshing).toBe(false);
+
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(getPrices).toHaveBeenCalledTimes(2);
     });
 
     it.each([
