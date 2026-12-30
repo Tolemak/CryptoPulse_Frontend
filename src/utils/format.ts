@@ -1,6 +1,6 @@
 const priceDigits = (value: number) => {
   const abs = Math.abs(value);
-  const maximumFractionDigits = abs > 0 && abs < 100 ? 4 - Math.floor(Math.log10(abs)) : 2;
+  const maximumFractionDigits = abs > 0 && abs < 100 ? Math.min(20, 4 - Math.floor(Math.log10(abs))) : 2;
   return { minimumFractionDigits: 2, maximumFractionDigits };
 };
 

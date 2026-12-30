@@ -26,7 +26,7 @@ async function request<T>(path: string, method: 'GET' | 'POST' = 'GET'): Promise
       body = undefined;
     }
     const retryAfterHeader = response.headers.get('Retry-After');
-    const retryAfterSeconds = retryAfterHeader ? Number(retryAfterHeader) : undefined;
+    const retryAfterSeconds = /^\d+$/.test(retryAfterHeader ?? '') ? Number(retryAfterHeader) : undefined;
     throw new ApiError(body?.error ?? `Request failed with status ${response.status}`, response.status, retryAfterSeconds);
   }
 

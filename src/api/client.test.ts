@@ -150,4 +150,17 @@ describe('refreshPrices', () => {
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).retryAfterSeconds).toBe(42);
   });
+
+  it('leaves the wait to the caller when Retry-After is not a number of seconds', async () => {
+    mockFetch({
+      ok: false,
+      status: 429,
+      headers: new Headers({ 'Retry-After': 'Wed, 30 Dec 2026 12:00:00 GMT' }),
+      json: () => Promise.resolve({ error: 'Too many requests' }),
+    });
+
+    const error = await refreshPrices().catch((e: unknown) => e);
+
+    expect((error as ApiError).retryAfterSeconds).toBeUndefined();
+  });
 });

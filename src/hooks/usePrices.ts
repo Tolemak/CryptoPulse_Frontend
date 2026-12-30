@@ -23,16 +23,19 @@ export function usePrices() {
   const lastFinished = useRef(0);
   const hasPrices = useRef(false);
   const refreshRunning = useRef(false);
+  const hasError = useRef(false);
 
   const accept = useCallback((id: number, data: AggregatedPrice[]) => {
     if (id < lastFinished.current) return;
     lastFinished.current = id;
     if (data.length === 0 && hasPrices.current) {
+      hasError.current = true;
       setError(NO_PRICES_ERROR);
       return;
     }
     hasPrices.current = data.length > 0;
     setPrices(data);
+    hasError.current = false;
     setError(null);
     setLoading(false);
   }, []);
@@ -43,6 +46,7 @@ export function usePrices() {
     }
     if (id < lastFinished.current) return;
     lastFinished.current = id;
+    hasError.current = true;
     setError(e instanceof Error ? e.message : fallback);
   }, [accept]);
   const [refreshing, setRefreshing] = useState(false);
@@ -56,7 +60,9 @@ export function usePrices() {
     const id = ++lastStarted.current;
     try {
       const data = await getPrices();
-      if (mounted.current) accept(id, data);
+      if (!mounted.current) return;
+      if (hasError.current) setRefreshCompleted(false);
+      accept(id, data);
     } catch (e) {
       if (mounted.current) fail(id, e, 'Failed to load prices.');
     } finally {

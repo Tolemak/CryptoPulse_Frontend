@@ -33,10 +33,10 @@ function Dashboard() {
   let announcement = '';
   if (!refreshing) {
     const notice = errorNotice(t, error, prices.length > 0, pricesAt);
-    if (refreshBlocked) {
-      announcement = t.prices.refreshNotice;
-    } else if (notice) {
+    if (notice) {
       announcement = notice;
+    } else if (refreshBlocked) {
+      announcement = t.prices.refreshNotice;
     } else if (refreshCompleted) {
       announcement = prices.length > 0 ? t.prices.refreshed : t.prices.empty;
     }

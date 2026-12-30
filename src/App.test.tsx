@@ -305,6 +305,35 @@ describe('App', () => {
     expect(status.textContent).toBe(announced);
   });
 
+  it('does not call a failed refresh a success when the next load brings prices', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(client, 'refreshPrices').mockRejectedValue(new Error('offline'));
+    render(<App />);
+    await waitFor(() => expect(document.querySelectorAll('.price-card')).toHaveLength(1));
+    const status = screen.getByRole('status');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(status.textContent).toMatch(/Cannot reach the API/));
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+
+    expect(status.textContent).toBe('');
+  });
+
+  it('announces a lost connection also while a refresh is blocked', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(client, 'refreshPrices').mockRejectedValue(new client.ApiError('slow down', 429, 60));
+    render(<App />);
+    await waitFor(() => expect(document.querySelectorAll('.price-card')).toHaveLength(1));
+    const status = screen.getByRole('status');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(status.textContent).toMatch(/already requested recently/));
+    vi.spyOn(client, 'getPrices').mockRejectedValue(new Error('offline'));
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+
+    expect(status.textContent).toMatch(/Cannot reach the API/);
+  });
+
   it('ignores a click on the refresh button during the cooldown', async () => {
     const refreshPrices = vi.spyOn(client, 'refreshPrices').mockResolvedValue(sample);
     render(<App />);
